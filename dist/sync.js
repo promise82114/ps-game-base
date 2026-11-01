@@ -1,8 +1,7 @@
-import {personal, groupGames, workRecordFor, mergeLibrary} from './model.js?v=20261019-8';
+import {personal, groupGames, workRecordFor, mergeLibrary, classificationFor} from './model.js?v=20261019-8';
 
-// Compare content, not clocks: an older backup may contain a deliberate clear.
-const content = r => r && JSON.stringify([r.status,r.note,[...r.categories].sort(),[...r.tags].sort(),r.favorite,r.rating]);
-const same = (a,b) => content(a) === content(b);
+// Compare the four visible markers; legacy statuses remain unclassified.
+const marker = r => classificationFor(r?.status)?.value || '';
 const own = (o,k) => Object.hasOwn(o,k);
 const stableGame = g => JSON.stringify(Object.entries(g).sort(([a],[b])=>a.localeCompare(b)));
 
@@ -30,7 +29,7 @@ export function compareImport(current, incoming) {
     const covered={records:new Set(),works:new Set()};
     const beforeRecords=new Set([...Object.values(before.records),...Object.values(before.works || {})]);
     const afterRecords=new Set([...Object.values(after.records),...Object.values(after.works || {})]);
-    const add=(id,kind,key,name,a,b)=>rows.push({id,kind,key,name,before:a,after:b,type:!a?'incoming':!b?'local':same(a,b)?'same':'conflict'});
+    const add=(id,kind,key,name,a,b)=>rows.push({id,kind,key,name,before:a,after:b,type:!a?'incoming':!b?'local':marker(a)===marker(b)?'same':!marker(a)?'fill':'conflict'});
     for (const work of groupGames(nextLibrary.games)) {
       const a=workRecordFor(before,work), b=workRecordFor(after,work);
       const left=beforeRecords.has(a)?a:null, right=afterRecords.has(b)?b:null;
@@ -52,7 +51,7 @@ export function compareImport(current, incoming) {
   }
   return {library:nextLibrary,changes,rows,hasPersonal:!!after,
     categories:{local:before.categories,incoming:after?.categories || []},
-    counts:Object.fromEntries(['incoming','local','conflict','same'].map(type=>[type,rows.filter(r=>r.type===type).length]))};
+    counts:Object.fromEntries(['incoming','local','fill','conflict','same'].map(type=>[type,rows.filter(r=>r.type===type).length]))};
 }
 
 export function resolveImport(current, incoming, plan, {mode='merge',choices={}} = {}) {
@@ -67,7 +66,9 @@ export function resolveImport(current, incoming, plan, {mode='merge',choices={}}
       if (!own(result[kind],key)) result[kind][key]=structuredClone(value);
     }
     for (const row of plan.rows) {
-      const selected=!row.before || (row.after && own(choices,row.id) && choices[row.id]==='incoming') ? row.after : row.before;
+      // Filling a marker must not erase existing notes, categories or tags.
+      const selected=row.type==='fill' ? {...row.before,status:row.after.status}
+        : !row.before || (row.type==='conflict' && row.after && own(choices,row.id) && choices[row.id]==='incoming') ? row.after : row.before;
       result[row.kind==='work'?'works':row.kind][row.key]=structuredClone(selected);
     }
     result=personal(result);

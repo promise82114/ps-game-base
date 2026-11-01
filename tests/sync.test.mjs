@@ -17,9 +17,9 @@ test('preview and all resolution modes leave both original inputs untouched',()=
  assert.deepEqual(plan.changes.added.map(g=>g.entitlementId),['c']);assert.deepEqual(plan.changes.localOnly.map(g=>g.entitlementId),['b']);
 });
 test('default merge keeps local conflicts and local-only progress, adds incoming-only progress',()=>{
- const local=state(['a','b']),remote=state(['a','c']);local.personal.works['concept:a']=rec('local');local.personal.works['concept:b']=rec('local only','已白金');remote.personal.works['concept:a']=rec('cloud');remote.personal.works['concept:c']=rec('cloud only');
+ const local=state(['a','b']),remote=state(['a','c']);local.personal.works['concept:a']=rec('local');local.personal.works['concept:b']=rec('local only','已白金');remote.personal.works['concept:a']=rec('cloud','已白金');remote.personal.works['concept:c']=rec('cloud only');
  const plan=compareImport(local,remote),next=resolveImport(local,remote,plan);
- assert.deepEqual(plan.counts,{incoming:1,local:1,conflict:1,same:0});assert.equal(stored(next,'a').note,'local');assert.equal(stored(next,'b').status,'已白金');assert.equal(stored(next,'c').note,'cloud only');assert.deepEqual(next.library.missingIds,[]);
+ assert.deepEqual(plan.counts,{incoming:1,local:1,fill:0,conflict:1,same:0});assert.equal(stored(next,'a').note,'local');assert.equal(stored(next,'b').status,'已白金');assert.equal(stored(next,'c').note,'cloud only');assert.deepEqual(next.library.missingIds,[]);
 });
 test('explicit per-work conflict choice changes only the chosen work and preserves clears',()=>{
  const local=state(['a','b']),remote=state(['a','b']);
@@ -40,17 +40,17 @@ test('legacy entitlement and shared work records compare as one game, local choi
 });
 test('product to concept fallback compares effective progress while preserving raw legacy notes',()=>{
  const local=state(),remote=state();for(const data of [local,remote])data.library.games[0].productId='product-a';
- local.personal.works['product:product-a']=rec('product local');remote.personal.records.a=rec('remote entitlement');
+ local.personal.works['product:product-a']=rec('product local');remote.personal.records.a=rec('remote entitlement','已白金');
  const plan=compareImport(local,remote),next=resolveImport(local,remote,plan);
  assert.equal(plan.counts.conflict,1);assert.equal(stored(next,'a').note,'product local');assert.equal(next.personal.records.a.note,'remote entitlement');assert.equal(next.personal.works['product:product-a'].note,'product local');
 });
 test('orphan records and work keys remain comparable before any library is loaded',()=>{
- const local=state([]),remote=state([]);local.personal.records.a=rec('local');remote.personal.records.a=rec('cloud');remote.personal.works['product:b']=rec('orphan');
+ const local=state([]),remote=state([]);local.personal.records.a=rec('local');remote.personal.records.a=rec('cloud','已白金');remote.personal.works['product:b']=rec('orphan');
  const plan=compareImport(local,remote);assert.equal(plan.counts.conflict,1);assert.equal(plan.counts.incoming,1);
  const next=resolveImport(local,remote,plan,{choices:{'records:a':'incoming'}});assert.equal(next.personal.records.a.note,'cloud');assert.equal(next.personal.works['product:b'].note,'orphan');
 });
 test('merge unions categories while keep and replace have explicit distinct results',()=>{
- const local=state(),remote=state();local.personal.categories=['local'];remote.personal.categories=['cloud'];local.personal.works['concept:a']={...rec('local'),categories:['local']};remote.personal.works['concept:a']={...rec('cloud'),categories:['cloud']};
+ const local=state(),remote=state();local.personal.categories=['local'];remote.personal.categories=['cloud'];local.personal.works['concept:a']={...rec('local'),categories:['local']};remote.personal.works['concept:a']={...rec('cloud','已白金'),categories:['cloud']};
  const plan=compareImport(local,remote);
  const merged=resolveImport(local,remote,plan,{choices:{'work:concept:a':'incoming'}});assert.deepEqual(merged.personal.categories,['local','cloud']);assert.deepEqual(stored(merged,'a').categories,['cloud']);
  assert.deepEqual(resolveImport(local,remote,plan,{mode:'keep'}).personal,personal(local.personal));
@@ -71,6 +71,43 @@ test('malicious property names do not modify prototypes during merging',()=>{
  const local=state([]),remote=state([]);Object.defineProperty(remote.personal.records,'__proto__',{value:rec('safe'),enumerable:true});
  const incoming={personal:personal(remote.personal)},plan=compareImport(local,incoming),next=resolveImport(local,incoming,plan);
  assert.equal(next.personal.records['__proto__'].note,'safe');assert.equal({}.note,undefined);
+});
+
+test('equal markers ignore other differences and preserve the complete local record',()=>{
+ for(const status of ['未開始','想玩','已白金','不再遊玩','已棄坑']){
+  const local=state(),remote=state();
+  local.personal.categories=['local'];remote.personal.categories=['remote'];
+  local.personal.works['concept:a']={...rec('local',status),categories:['local'],tags:['local'],favorite:true,rating:5};
+  remote.personal.works['concept:a']={...rec('remote',status,'2030-01-01'),categories:['remote'],tags:['remote']};
+  const plan=compareImport(local,remote),next=resolveImport(local,remote,plan);
+  assert.equal(plan.counts.same,1);assert.equal(plan.counts.conflict,0);
+  assert.deepEqual(stored(next,'a'),local.personal.works['concept:a']);
+ }
+});
+
+test('unclassified local records fill incoming markers without replacing local metadata or using clocks',()=>{
+ for(const status of ['想玩','已白金','不再遊玩','已棄坑'])for(const unclassified of ['未開始','遊玩中','已破關','暫停']){
+  const local=state(),remote=state();
+  local.personal.categories=['local'];
+  local.personal.records.a={...rec('local',unclassified),categories:['local'],tags:['local'],favorite:true,rating:5};
+  remote.personal.works['concept:a']=rec('remote',status,'1990-01-01');
+  const before=JSON.stringify([local,remote]),plan=compareImport(local,remote),next=resolveImport(local,remote,plan);
+  assert.equal(plan.counts.fill,1);assert.equal(plan.counts.conflict,0);
+  assert.deepEqual(stored(next,'a'),{...local.personal.records.a,status});
+  assert.equal(JSON.stringify([local,remote]),before);
+  assert.equal(stored(resolveImport(local,remote,plan,{mode:'keep'}),'a').status,unclassified);
+  assert.equal(stored(resolveImport(local,remote,plan,{mode:'replace'}),'a').note,'remote');
+ }
+});
+
+test('different visible markers remain conflicts and orphan records follow the same marker rules',()=>{
+ const local=state([]),remote=state([]);
+ local.personal.records.same=rec('local','已棄坑');remote.personal.records.same=rec('remote','已棄坑');
+ local.personal.records.fill=rec('keep','未開始');remote.personal.records.fill=rec('remote','想玩');
+ local.personal.works['product:conflict']=rec('local','不再遊玩');remote.personal.works['product:conflict']=rec('remote','已棄坑');
+ const plan=compareImport(local,remote),next=resolveImport(local,remote,plan,{choices:{'works:product:conflict':'incoming'}});
+ assert.deepEqual(plan.counts,{incoming:0,local:0,fill:1,conflict:1,same:1});
+ assert.equal(next.personal.records.same.note,'local');assert.equal(next.personal.records.fill.note,'keep');assert.equal(next.personal.records.fill.status,'想玩');assert.equal(next.personal.works['product:conflict'].status,'已棄坑');
 });
 test('library metadata changes are shown without treating object property ordering as a change',()=>{
  const local=state(),remote=state();remote.library.games[0]={conceptId:'a',platform:'PS5',entitlementId:'a',name:'Game a'};

@@ -118,19 +118,18 @@ function preview(data,source,{action='import',expected=null}={}){
  $('import-notice').hidden=true;$('import-title').textContent=action==='upload'?'比較與上傳 Google Drive':'比較與匯入';
  $('import-preview').textContent=`來源：${source}${expected?.file?.modifiedTime?' · 雲端修改：'+new Date(expected.file.modifiedTime).toLocaleString('zh-TW'):''}。${action==='upload'?'確認後將選擇的合併結果上傳雲端，並同步保存在本機。':'下載與預覽不會直接覆蓋本機。'}`;
  $('import-summary').replaceChildren();
- for(const [label,count] of [['新增授權',plan.changes.added.length],['授權資料更新',plan.changes.updated.length],['僅本機整理',plan.counts.local],['僅匯入整理',plan.counts.incoming],['整理衝突',plan.counts.conflict],['整理相同',plan.counts.same]]){const item=el('div');item.append(el('strong',count),el('span',label));$('import-summary').append(item);}
+ for(const [label,count] of [['新增授權',plan.changes.added.length],['授權資料更新',plan.changes.updated.length],['僅本機整理',plan.counts.local],['僅匯入整理',plan.counts.incoming],['標記衝突',plan.counts.conflict],['自動補入標記',plan.counts.fill]]){const item=el('div');item.append(el('strong',count),el('span',label));$('import-summary').append(item);}
  $('library-differences').hidden=!data.library;$('library-difference-list').replaceChildren();
  for(const [label,list] of [['新增授權',plan.changes.added],['授權資料更新',plan.changes.updated],['僅本機授權（保留）',plan.changes.localOnly]]){
   const detail=el('details');detail.append(el('summary',`${label} · ${list.length}`));for(const g of list)detail.append(el('p',`${g.name} · ${g.platform||'未知平台'} · ${g.entitlementId}`));$('library-difference-list').append(detail);
  }
  $('personal-options').hidden=!plan.hasPersonal;$('export-incoming').hidden=!data.personal&&!data.library;$('import-mode').value='merge';$('personal-differences').replaceChildren();
  const categoryInfo=el('p',`自訂分類：本機 ${plan.categories.local.join('、')||'無'}；匯入 ${plan.categories.incoming.join('、')||'無'}。合併時保留兩邊的分類。`);$('personal-differences').append(categoryInfo);
- for(const row of plan.rows.filter(r=>r.type!=='same')){
-  const detail=el('details',undefined,'record-difference');detail.open=row.type==='conflict';
-  detail.append(el('summary',`${row.name} · ${{local:'僅本機，保留',incoming:'僅匯入，新增',conflict:'內容不同'}[row.type]}`));
-  if(row.type==='conflict'){
-   const label=el('label','這筆整理使用'),select=el('select');select.dataset.rowId=row.id;select.setAttribute('aria-label',row.name+' 的衝突處理');option(select,'local','本機內容');option(select,'incoming',source+' 的內容');select.onchange=()=>{pendingImport.choices[row.id]=select.value;updateImportEffect();};label.append(select);detail.append(label);
-  }
+ if(plan.hasPersonal&&!plan.counts.conflict)$('personal-differences').append(el('p','沒有標記衝突。'));
+ for(const row of plan.rows.filter(r=>r.type==='conflict')){
+  const detail=el('details',undefined,'record-difference');detail.open=true;
+  detail.append(el('summary',`${row.name} · 標記不同`));
+  const label=el('label','這筆整理使用'),select=el('select');select.dataset.rowId=row.id;select.setAttribute('aria-label',row.name+' 的衝突處理');option(select,'local','本機內容');option(select,'incoming',source+' 的內容');select.onchange=()=>{pendingImport.choices[row.id]=select.value;updateImportEffect();};label.append(select);detail.append(label);
   const columns=el('div',undefined,'comparison-columns');for(const [title,value] of [['本機',row.before],[source,row.after]]){const column=el('div');column.append(el('strong',title),el('pre',recordDescription(value)));columns.append(column);}detail.append(columns);$('personal-differences').append(detail);
  }
  updateImportEffect();if(!$('confirm-dialog').open)$('confirm-dialog').showModal();
@@ -138,11 +137,11 @@ function preview(data,source,{action='import',expected=null}={}){
 function updateImportEffect(){
  if(!pendingImport)return;const {plan,action,choices}=pendingImport,mode=$('import-mode').value;
  const incoming=plan.rows.filter(r=>r.type==='conflict'&&choices[r.id]==='incoming').length;
- $('import-mode-hint').textContent=mode==='merge'?'本機獨有的進度會保留，匯入獨有的整理會加入；內容不同時逐筆決定，不依時間自動覆蓋。':mode==='keep'?'保留全部本機分類、標籤與筆記；不加入匯入的個人整理。':'將捨棄本機獨有的整理，並使用來源的整份個人整理。請確認差異與復原備份。';
+ $('import-mode-hint').textContent=mode==='merge'?'只列出標記衝突；相同標記保留本機整理，本機未分類時自動補入匯入標記並保留其他整理。兩端獨有的整理仍會保留，不依時間覆蓋。':mode==='keep'?'保留全部本機分類、標籤與筆記；不加入匯入的個人整理。':'將捨棄本機獨有的整理，並使用來源的整份個人整理。請確認差異與復原備份。';
  $('conflict-actions').hidden=mode!=='merge'||!plan.counts.conflict;
  for(const select of $('personal-differences').querySelectorAll('select'))select.disabled=mode!=='merge';
- $('comparison-selection').textContent=mode==='merge'?`衝突 ${plan.counts.conflict} 筆：保留本機 ${plan.counts.conflict-incoming} 筆，使用匯入 ${incoming} 筆。`:'';
- $('import-effect').textContent=`${action==='upload'?'上傳並保存':'套用後'}：遊戲授權採合併，保留 ${plan.changes.localOnly.length} 筆本機獨有授權。${!plan.hasPersonal?'個人整理保持不變。':mode==='merge'?'個人整理採合併；未選擇改用匯入內容的衝突會保留本機。':mode==='keep'?'保留全部本機整理。':'個人整理整份取代。'}`;
+ $('comparison-selection').textContent=mode==='merge'?`標記衝突 ${plan.counts.conflict} 筆：保留本機 ${plan.counts.conflict-incoming} 筆，使用匯入 ${incoming} 筆。自動補入標記 ${plan.counts.fill} 筆。`:'';
+ $('import-effect').textContent=`${action==='upload'?'上傳並保存':'套用後'}：遊戲授權採合併，保留 ${plan.changes.localOnly.length} 筆本機獨有授權。${!plan.hasPersonal?'個人整理保持不變。':mode==='merge'?'個人整理採合併；本機未分類時補入匯入標記，未選擇改用匯入內容的衝突保留本機。':mode==='keep'?'保留全部本機整理。':'個人整理整份取代。'}`;
  $('confirm-import').textContent=action==='upload'?'確認並上傳':mode==='replace'?'確認取代個人整理':mode==='keep'?'只更新遊戲庫':'套用合併';
 }
 $('import-mode').onchange=updateImportEffect;

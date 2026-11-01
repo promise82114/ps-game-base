@@ -1,6 +1,16 @@
 # 換機交接與執行進度
 
-更新日期：2026-10-19（Asia/Taipei）。本文件是交接快照；接手先讀 [AGENTS.md](../AGENTS.md)，再核對 Git 與實際檔案。使用操作及資料格式詳見 [README](../README.md)，獎盃測試細節見 [trophy-probe.md](trophy-probe.md)。
+更新日期：2026-11-02（Asia/Taipei）。本文件是交接快照；接手先讀 [AGENTS.md](../AGENTS.md)，再核對 Git 與實際檔案。使用操作及資料格式詳見 [README](../README.md)，獎盃測試細節見 [trophy-probe.md](trophy-probe.md)。
+
+## 2026-11-02 匯入比較只列標記衝突
+
+- 基準 HEAD `9ab4983`、main，repo 為 `G:\git\ps-game-base`；開始時工作樹乾淨。使用者已要求 commit & push；本次提交範圍為 `dist/app.js`、`dist/sync.js`、`tests/sync.test.mjs`、`tests/sync-ui.test.mjs`、`README.md`、本文件，沒有新增套件或修改存檔 schema。提交 hash、遠端同步與 Pages 部署結果依實際 Git／Actions 核對。
+- JSON／Drive 共用比較改為只條列標記衝突，相同標記及兩端獨有整理不逐筆顯示。摘要保留獨有整理筆數，改列標記衝突與自動補標數；無衝突時顯示「沒有標記衝突」。沿用既有對話框、樣式、整筆衝突選擇及三種處理模式。
+- 合併時本機未分類、來源有四種標記之一，自動補入來源 status；本機其他欄位（含筆記、分類、標籤與 updatedAt）保持原值。相同標記保留整筆本機整理，兩端獨有紀錄照常保留，分類名單取聯集。未分類包含相容舊狀態；本機有標記、來源未分類仍列衝突，允許明確清除。預覽／取消不寫入，必須確認套用，保留操作前備份及跨分頁／Drive 版本保護。
+- 相關模型與合成 DOM **39 項通過**，完整 Node **185 項通過、0 失敗**；語法及差異檢查通過。此環境 Node v24 的 `npm test`（`node --test tests`）無法將目錄視為測試入口，改用 PowerShell 展開：`$testFiles = @(rg --files tests | Where-Object { $_ -match '\.test\.(mjs|cjs|js)$' }); node --test @testFiles`。沙箱內 7 項助手 loopback 測試遭 EACCES，沙箱外完整重跑已全數通過，未更動測試框架。
+- 真實獨立 Chrome 暫存設定檔，以 6 部合成作品在隨機 loopback origin 驗證 1440／768／390／320px 無對話框水平溢出，僅列 2 筆衝突、1 筆自動補標；鍵盤選來源、模式切換停用、全部選來源、確認套用、保存備份、重載與無衝突提示均通過，執行期例外 0。沒有使用私人存檔，未連 Sony／Google，未驗收實機觸控、真實 Drive 或部署。
+- 局部修改沿用既有視覺方向，未重新抽樣式。已讀取各寬度截圖：計數符合資料、衝突選擇與雙欄文字可讀、窄版保留既有堆疊與捲動。全頁設計 inspector 仍為 **7 FAIL／3 WARN**，涉及既有微小文字、漸層、圖示容器、配色／對比、陰影，以及 modal 蓋住背景的判定；本次未改 CSS，不將此結果當成全頁視覺規則通過，也未擴大改版。臨時驗證程式與圖片在 repo 外，服務與測試瀏覽器已關閉。
+- 本次功能無卡點；下一步依使用者指示提交並推送 main，另確認 Pages Actions。使用者仍可用自己的備份確認條列是否符合習慣。下方 2026-10-19 內容為歷史快照。
 
 ## 2026-10-19 本次分類／篩選／統計提交與發布
 
