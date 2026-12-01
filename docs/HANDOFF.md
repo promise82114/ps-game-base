@@ -1,6 +1,17 @@
 # 換機交接與執行進度
 
-更新日期：2026-11-02（Asia/Taipei）。本文件是交接快照；接手先讀 [AGENTS.md](../AGENTS.md)，再核對 Git 與實際檔案。使用操作及資料格式詳見 [README](../README.md)，獎盃測試細節見 [trophy-probe.md](trophy-probe.md)。
+更新日期：2026-12-01（Asia/Taipei）。本文件是交接快照；接手先讀 [AGENTS.md](../AGENTS.md)，再核對 Git 與實際檔案。使用操作及資料格式詳見 [README](../README.md)，獎盃測試細節見 [trophy-probe.md](trophy-probe.md)。
+
+## 2026-12-01 遊戲名單匯出
+
+- 基準 HEAD `6b7dec9`，main，開始時工作樹乾淨；實際 checkout `D:\gitp\ps-game-base`。使用者後續已要求 commit／push；本節所列六檔納入本次提交，提交 hash、遠端同步及 Pages 結果依實際 Git／Actions 核對。
+- 在「資料與同步 → 匯入與匯出」新增遊戲名單：白金／追蹤／忽略／棄坑／未分類五種勾選框，可多選，初次開頁預設全部勾選。以全庫作品為範圍，不受頁面搜尋／平台／來源／分類篩選影響；沿用作品分組、共用與舊整理資料及未分類判定，名稱排序，每部作品一行 `- 遊戲名稱`，名稱內換行折成空白。不依名稱跨作品合併。
+- 提供即時預覽與作品數、複製名單、UTF-8 TXT 下載（檔名含本機日期時分）；剪貼簿拒絕時選取預覽供手動複製，無勾選／無符合遊戲時顯示提示並停用操作。操作不改遊戲庫、個人整理、復原備份或 Drive，選項不寫入存檔；沒有變更 schema 或 userscript。
+- 本次提交清單：`dist/app.js`、`dist/index.html`、`dist/style.css`、`tests/sync-ui.test.mjs`、`README.md`、本文件。入口資源版號 `20261201-1`；沿用既有 CSS，未新增套件。
+- 完整 Node 測試 **187 項通過、0 失敗**；包含新增兩項名單回歸（分組、多選、相容未分類、搜尋隔離、實際 Blob 文字與檔名、複製成功／拒絕、空庫／空選擇、標記更新／重載與無寫入）。`node --check dist/app.js` 與 `git diff --check` 通過。
+- 獨立暫存 Chrome、隨機 loopback origin，以 6 筆合成授權／5 部作品驗證多選、Space 切換、實際剪貼簿與 TXT 檔案內容、取消全部與重載；確認 localStorage 不變、執行期例外 0。1440／768／390／320px 對話框無水平溢出，已檢視桌面與手機截圖。測試檔與截圖保存在 repo 外，測試 Chrome／伺服器已關閉；未操作私人來源，未連 Sony／Google，未驗收實機觸控。
+- 設計技能 gate 回報 **GATE: OFF (no build active)**，未建立全頁改版 gate；不宣稱全頁設計檢查通過。本次按專案規則保留既有視覺並完成功能與瀏覽器驗證。
+- 功能無卡點；依使用者要求提交並推送 main，另確認 Pages Actions。下方舊日期紀錄為歷史快照。
 
 ## 2026-11-02 匯入比較只列標記衝突
 

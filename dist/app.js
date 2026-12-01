@@ -23,6 +23,30 @@ function option(select,value,label){const n=el('option',label??value);n.value=va
 for(const item of classificationOptions) option($('batch-status'),item.value,item.label);
 option($('batch-status'),'未開始','清除分類');
 const filterOptions={platform:[{value:'PS5',label:'PS5'},{value:'PS4',label:'PS4'}],membership:[{value:'PS_PLUS',label:'PS Plus',icon:'ps-plus'},{value:'NONE',label:'非 PS Plus'},{value:'UNKNOWN',label:'來源不明'}],status:[...classificationOptions,{value:'unclassified',label:'未分類'}]};
+for(const item of filterOptions.status){
+ const label=el('label',undefined,'check'),input=el('input');input.type='checkbox';input.value=item.value;input.checked=true;input.onchange=renderNameList;
+ label.append(input,document.createTextNode(item.label));$('export-list-status').append(label);
+}
+function renderNameList(){
+ const statuses=[...$('export-list-status').querySelectorAll('input')].filter(input=>input.checked).map(input=>input.value);
+ const games=groupGames(state.library.games,state.library.missingIds).filter(game=>statuses.includes(classificationFor(workRecordFor(state.personal,game).status)?.value||'unclassified'));
+ games.sort((a,b)=>a.name.localeCompare(b.name,'zh-Hant'));
+ $('export-list-preview').value=games.map(game=>'- '+game.name.replace(/[\r\n\u2028\u2029]+/g,' ')).join('\n');
+ $('export-list-count').textContent=!statuses.length?'請至少勾選一種標記。':games.length?`共 ${games.length} 部作品`:'所選標記沒有遊戲。';
+ $('copy-name-list').disabled=$('export-name-list').disabled=!games.length;
+ return games.length;
+}
+$('copy-name-list').onclick=async()=>{
+ if(!renderNameList())return;
+ const text=$('export-list-preview').value;
+ try{await navigator.clipboard.writeText(text);notice('已複製遊戲名單。');}
+ catch{$('export-list-preview').focus();$('export-list-preview').select();notice('無法自動複製，已選取名單，請手動複製或下載 TXT。');}
+};
+$('export-name-list').onclick=()=>{
+ const count=renderNameList();if(!count)return;
+ const url=URL.createObjectURL(new Blob([$('export-list-preview').value],{type:'text/plain;charset=utf-8'})),a=el('a');
+ a.href=url;a.download=`ps-game-base-list-${exportTimestamp()}.txt`;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);notice(`已匯出 ${count} 部作品的遊戲名單。`);
+};
 for(const [id,items] of Object.entries(filterOptions)) for(const item of items){
  const button=el('button',undefined,'filter-chip');button.type='button';button.dataset.value=item.value;button.setAttribute('aria-pressed','false');
  if(item.tone)button.dataset.tone=item.tone;if(item.icon)button.append(icon(item.icon));button.append(el('span',item.label),el('span','✓','filter-check'));
@@ -42,6 +66,7 @@ function exportTimestamp(date=new Date()){
 }
 function download(value,name){const url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'}));const a=el('a');a.href=url;a.download=`ps-game-base-${name}-${exportTimestamp()}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);}
 function render(){
+ renderNameList();
  const games=groupGames(state.library.games,state.library.missingIds);works=new Map(games.map(g=>[g.key,g]));const records=games.map(g=>record(g.key));
  $('stat-total').textContent=games.length;$('heading-total').textContent=games.length;$('nav-count').textContent=games.length;
  $('stat-entitlements').textContent=`${state.library.games.length} 筆 PS4 / PS5 數位授權`;

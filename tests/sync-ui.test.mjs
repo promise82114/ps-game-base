@@ -29,14 +29,17 @@ function setup(initial=fixture()){
   showPopover(){this.popoverOpen=true;}
   hidePopover(){this.popoverOpen=false;}
   matches(selector){return selector===':popover-open'&&!!this.popoverOpen;}
-  click(){}
+  focus(){this.focused=true;}
+  select(){this.selected=true;}
+  click(){if(this.tag==='a')io.downloads.push({name:this.download,url:this.href});}
   remove(){}
  }
  const nodes=new Map();for(const m of html.matchAll(/<(\w+)[^>]*\bid="([^"]+)"[^>]*>/g))nodes.set(m[2],new Node(m[1]));
  const storage=new Map([[KEY,JSON.stringify(initial)]]),windowEvents={},io={reads:0,writes:[],remote:null,writeError:null,failKey:null};
  class Auth{get connected(){return true;}disconnect(){} }
  class Drive{async read(){io.reads++;return structuredClone(io.remote);}async write(value,expected){if(io.writeError)throw Error(io.writeError);io.writes.push({value,expected});}}
- const context={...model,...sync,...platinum,console,structuredClone,Blob,URL,URLSearchParams,crypto:{randomUUID:()=> '00000000-0000-4000-8000-000000000001'},setTimeout(callback,ms){io.timers??=[];io.timers.push({callback,ms});return io.timers.length;},clearTimeout(){},confirm:()=>true,
+ io.downloads=[];io.blobs=[];
+ const context={navigator:{clipboard:{async writeText(text){if(io.clipboardError)throw Error('denied');io.copied=text;}}},...model,...sync,...platinum,console,structuredClone,Blob,URL:class extends URL{static createObjectURL(blob){io.blobs.push(blob);return 'blob:test';}static revokeObjectURL(){}},URLSearchParams,crypto:{randomUUID:()=> '00000000-0000-4000-8000-000000000001'},setTimeout(callback,ms){io.timers??=[];io.timers.push({callback,ms});return io.timers.length;},clearTimeout(){},confirm:()=>true,
   icon:()=>new Node('svg'),document:{getElementById:id=>nodes.get(id),createElement:tag=>new Node(tag),createTextNode:text=>text,querySelectorAll:()=>[]},
   localStorage:{getItem:key=>storage.get(key)||null,setItem(key,value){if(key===io.failKey)throw Error('quota');storage.set(key,value);}},
   window:{SideProjectAuth:{GoogleAuth:Auth},SideProjectDrive:{DriveAppData:Drive},open(url){if(io.popupBlocked)return null;io.opened={url,messages:[],postMessage(message,origin){this.messages.push({message,origin});}};return io.opened;},addEventListener:(name,cb)=>{const before=windowEvents[name];windowEvents[name]=event=>{before?.(event);cb(event);};}},location:{origin:'http://test.invalid'}};
@@ -256,4 +259,38 @@ test('timeout restores the button even if the official popup is already closed',
  const env=setup(platinumFixture()),before=env.storage.get(KEY);startPlatinum(env);
  env.io.opened.postMessage=()=>{throw Error('closed');};env.io.timers.find(timer=>timer.ms===300000).callback();
  assert.equal(env.nodes.get('sync-platinum').disabled,false);assert.equal(env.storage.get(KEY),before);assert.match(env.nodes.get('notice').textContent,/逾時/);
+});
+
+
+test('name list exports selected markers from grouped full library, includes legacy unclassified and never writes data',async()=>{
+ const data=fixture('private note',['a','b','c','d','e','f']);
+ const statuses=['已白金','想玩','不再遊玩','已棄坑','遊玩中','未開始'];
+ data.library.games.forEach((game,i)=>{data.personal.works['concept:'+game.conceptId]={...model.blankRecord(),status:statuses[i],note:'secret',tags:['private']};});
+ data.library.games.push({...data.library.games[0],entitlementId:'a-ps4',platform:'PS4'});
+ const {nodes,storage,io}=setup(data),before=storage.get(KEY),preview=nodes.get('export-list-preview');
+ const inputs=nodes.get('export-list-status').querySelectorAll('input');
+ assert.equal(inputs.length,5);assert.ok(inputs.every(input=>input.checked));
+ assert.equal(preview.value,'- Game a\n- Game b\n- Game c\n- Game d\n- Game e\n- Game f');
+ nodes.get('search').value='no results';nodes.get('search').listeners.input();
+ assert.equal(nodes.get('grid').children.length,0);assert.equal(preview.value.split('\n').length,6);
+ for(const input of inputs){input.checked=['想玩','unclassified'].includes(input.value);input.onchange();}
+ assert.equal(preview.value,'- Game b\n- Game e\n- Game f');
+ await nodes.get('copy-name-list').onclick();assert.equal(io.copied,preview.value);
+ nodes.get('export-name-list').onclick();assert.equal(io.blobs[0].type,'text/plain;charset=utf-8');assert.equal(await io.blobs[0].text(),preview.value);
+ assert.match(io.downloads[0].name,/^ps-game-base-list-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}\.txt$/);
+ io.clipboardError=true;await nodes.get('copy-name-list').onclick();assert.equal(preview.selected,true);assert.match(nodes.get('data-notice').textContent,/請手動複製/);
+ for(const input of inputs){input.checked=false;input.onchange();}
+ assert.equal(preview.value,'');assert.equal(nodes.get('copy-name-list').disabled,true);assert.equal(nodes.get('export-name-list').disabled,true);assert.match(nodes.get('export-list-count').textContent,/至少勾選/);
+ nodes.get('export-name-list').onclick();assert.equal(io.downloads.length,1);assert.equal(storage.get(KEY),before);assert.equal(io.writes.length,0);
+});
+
+test('name list empty library and empty marker show feedback; marker edits and reload refresh names',()=>{
+ const empty=setup(fixture('',[]));assert.equal(empty.nodes.get('export-name-list').disabled,true);assert.match(empty.nodes.get('export-list-count').textContent,/沒有遊戲/);
+ const {nodes,storage}=setup(fixture('', ['a','b']));
+ const inputs=nodes.get('export-list-status').querySelectorAll('input');
+ for(const input of inputs){input.checked=input.value==='已棄坑';input.onchange();}
+ assert.equal(nodes.get('export-list-preview').value,'');assert.equal(nodes.get('copy-name-list').disabled,true);
+ nodes.get('select-all').onclick();nodes.get('batch-status').value='已棄坑';nodes.get('apply-status').onclick();
+ assert.equal(nodes.get('export-list-preview').value,'- Game a\n- Game b');
+ const reload=setup(JSON.parse(storage.get(KEY)));assert.equal(reload.nodes.get('export-list-preview').value,'- Game a\n- Game b');
 });
